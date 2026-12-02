@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triage Dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7;
+    --surface: #fcfcfb;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted: #898781;
+    --grid: #e1e0d9;
+    --baseline: #c3c2b7;
+    --border: rgba(11, 11, 11, 0.10);
+    --series-1: #2a78d6;
+    --accent-wash: rgba(42, 120, 214, 0.08);
+    --status-good: #0ca30c;
+    --status-warning: #fab219;
+    --status-critical: #d03b3b;
+    --good-text: #006300;
+    --chip: #f0efec;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #0d0d0d;
+      --surface: #1a1a19;
+      --text-primary: #f0efec;
+      --text-secondary: #c3c2b7;
+      --text-muted: #898781;
+      --grid: #2c2c2a;
+      --baseline: #383835;
+      --border: rgba(255, 255, 255, 0.10);
+      --series-1: #3987e5;
+      --accent-wash: rgba(57, 135, 229, 0.12);
+      --good-text: #0ca30c;
+      --chip: #262624;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #898781;
+    --grid: #2c2c2a;
+    --baseline: #383835;
+    --border: rgba(255, 255, 255, 0.10);
+    --series-1: #3987e5;
+    --accent-wash: rgba(57, 135, 229, 0.12);
+    --good-text: #0ca30c;
+    --chip: #262624;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text-primary);
+    font: 14px/1.45 var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 20px;
+  }
+  h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--text-secondary); font-size: 13px; margin-top: 2px; }
+  .header-right { display: flex; align-items: center; gap: 12px; color: var(--text-secondary); font-size: 13px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--status-good); }
+  .live.stale .dot { background: var(--status-critical); }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  .btn {
+    border: 1px solid var(--border); background: var(--surface); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  .btn:hover { background: var(--accent-wash); }
+  .btn-primary { background: var(--series-1); color: #fff; border-color: transparent; font-weight: 600; }
+  .btn-primary:hover { filter: brightness(1.08); background: var(--series-1); }
+  .btn:disabled { opacity: .6; cursor: progress; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  }
+  .card h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+  .card .hint { color: var(--text-muted); font-size: 12px; margin: 0 0 14px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .kpi .label { color: var(--text-secondary); font-size: 12px; }
+  .kpi .value { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .kpi .note { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .grid-2 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; align-items: start; }
+
+  /* Horizontal bar chart (single series, values labelled at bar end) */
+  .bars { display: grid; gap: 10px; }
+  .bar-row { display: grid; grid-template-columns: 128px minmax(0, 1fr) 64px; align-items: center; gap: 10px; padding: 2px 0; border-radius: 6px; }
+  .bar-row:hover { background: var(--accent-wash); }
+  .bar-label { color: var(--text-secondary); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-track { height: 14px; border-left: 1px solid var(--baseline); display: flex; align-items: center; }
+  .bar-fill { height: 12px; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 0; transition: width .4s ease; }
+  .bar-value { font-variant-numeric: tabular-nums; font-size: 13px; text-align: right; color: var(--text-primary); }
+  .bar-value span { color: var(--text-muted); font-size: 12px; margin-left: 4px; }
+  .empty { color: var(--text-muted); font-size: 13px; padding: 12px 0; }
+
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 10; opacity: 0; transition: opacity .1s;
+    background: var(--surface); color: var(--text-primary); border: 1px solid var(--border);
+    box-shadow: 0 4px 16px rgba(0,0,0,.12); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+    max-width: 260px;
+  }
+  .tooltip strong { display: block; font-size: 13px; margin-bottom: 2px; }
+
+  /* Form */
+  form { display: grid; gap: 10px; }
+  label { display: grid; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+  input, textarea, select {
+    background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+    color: var(--text-primary); width: 100%;
+  }
+  textarea { min-height: 90px; resize: vertical; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets button { font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+  .result { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; display: none; }
+  .result.show { display: block; }
+  .result .meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .reply {
+    white-space: pre-wrap; background: var(--page); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; font-size: 13px; color: var(--text-primary); max-height: 260px; overflow: auto;
+  }
+  .error-text { color: var(--status-critical); font-size: 13px; }
+
+  /* Badges and chips */
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 2px 9px;
+    font-size: 12px; font-weight: 600; background: var(--chip); color: var(--text-primary); white-space: nowrap;
+  }
+  .badge .icon { width: 8px; height: 8px; border-radius: 2px; background: var(--series-1); }
+  .badge.escalated .icon { background: var(--status-warning); border-radius: 50%; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip {
+    font-family: var(--mono); font-size: 11px; background: var(--chip); color: var(--text-secondary);
+    border-radius: 4px; padding: 1px 6px; white-space: nowrap;
+  }
+  .chip.flag { color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--status-warning); }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; font-weight: 500; color: var(--text-muted); font-size: 12px;
+    padding: 6px 8px; border-bottom: 1px solid var(--baseline); white-space: nowrap;
+  }
+  td { padding: 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr.main { cursor: pointer; }
+  tbody tr.main:hover { background: var(--accent-wash); }
+  tr.detail td { background: var(--page); }
+  tr.detail .reply { margin-top: 8px; }
+  .subject { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mono { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+  .muted { color: var(--text-muted); }
+
+  @media (max-width: 1000px) {
+    .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: minmax(0, 1fr); }
+    .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 560px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .row-2 { grid-template-columns: 1fr; }
+    .bar-row { grid-template-columns: 96px minmax(0, 1fr) 56px; }
+    .kpi .value { font-size: 24px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Support Ticket Triage</h1>
+      <div class="sub" id="since">Live view of tickets routed by this service instance</div>
+    </div>
+    <div class="header-right">
+      <span class="live" id="live"><span class="dot"></span><span id="updated">Connecting…</span></span>
+      <button class="btn" id="theme" type="button" aria-label="Toggle theme">Theme</button>
+    </div>
+  </header>
+
+  <section class="kpis" aria-label="Key metrics">
+    <div class="card kpi"><div class="label">Tickets triaged</div><div class="value" id="k-total">–</div><div class="note">since service start</div></div>
+    <div class="card kpi"><div class="label">Auto-routed</div><div class="value" id="k-auto">–</div><div class="note" id="k-auto-n">&nbsp;</div></div>
+    <div class="card kpi"><div class="label">Escalated to human</div><div class="value" id="k-esc">–</div><div class="note" id="k-esc-n">&nbsp;</div></div>
+    <div class="card kpi"><div class="label">Avg. confidence</div><div class="value" id="k-conf">–</div><div class="note">threshold 0.70</div></div>
+    <div class="card kpi"><div class="label">Avg. latency</div><div class="value" id="k-lat">–</div><div class="note">classify + draft</div></div>
+  </section>
+
+  <section class="grid-3">
+    <div class="card"><h2>Tickets by route</h2><p class="hint">Which team each ticket was sent to</p><div class="bars" id="c-route"></div></div>
+    <div class="card"><h2>Why tickets were escalated</h2><p class="hint">First rule that sent a ticket to a human</p><div class="bars" id="c-reason"></div></div>
+    <div class="card"><h2>Tickets by customer tier</h2><p class="hint">As sent in <span class="mono">customer_tier</span></p><div class="bars" id="c-tier"></div></div>
+  </section>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>Send a test ticket</h2>
+      <p class="hint">Runs the full graph, including real AI model calls</p>
+      <div class="presets" id="presets" style="margin-bottom:12px"></div>
+      <form id="form">
+        <div class="row-2">
+          <label>Ticket ID<input name="id" required maxlength="64"></label>
+          <label>Customer tier
+            <select name="customer_tier">
+              <option>free</option><option>standard</option><option selected>premium</option><option>enterprise</option>
+            </select>
+          </label>
+        </div>
+        <label>Subject<input name="subject" required maxlength="500"></label>
+        <label>Body<textarea name="body" required maxlength="20000"></textarea></label>
+        <div><button class="btn btn-primary" id="submit" type="submit">Route ticket</button></div>
+      </form>
+      <div class="result" id="result" aria-live="polite"></div>
+    </div>
+
+    <div class="card">
+      <h2>Recent tickets</h2>
+      <p class="hint">Newest first · click a row to see the reply draft and route history</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Ticket</th><th>Subject</th><th>Tier</th><th>Route</th><th class="num">Conf.</th><th class="num">Latency</th></tr></thead>
+          <tbody id="recent"><tr><td colspan="7" class="empty">No tickets yet. Send one with the form.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+
+<script>
+(() => {
+  const POLL_MS = 5000;
+  const ROUTE_LABELS = { billing: "Billing", technical: "Technical", account: "Account", needs_human: "Human specialist" };
+  const REASON_LABELS = {
+    keyword_guard: "Keyword guard",
+    low_confidence: "Low confidence",
+    classification_failed: "Classifier failed",
+    invalid_classification: "Invalid output",
+    model_needs_human: "Model chose human",
+  };
+  const PRESETS = [
+    { label: "Billing", subject: "Double charged for my subscription", body: "I was charged twice this month for the same plan. Please help.", tier: "premium" },
+    { label: "Technical", subject: "API returns 500", body: "Since this morning every POST to /v2/orders fails with HTTP 500. Our integration is down.", tier: "enterprise" },
+    { label: "Account", subject: "Cannot log in", body: "The password reset email never arrives and I'm locked out of my account.", tier: "free" },
+    { label: "Keyword guard", subject: "Refund now", body: "Refund me immediately or my lawyer will file a chargeback.", tier: "standard" },
+    { label: "Ambiguous", subject: "Question", body: "Hi, a few things are off with my stuff, can someone look?", tier: "free" },
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const fmtMs = (ms) => ms == null ? "–" : ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
+  const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const newId = () => `T-${Date.now().toString().slice(-6)}`;
+
+  // ---- Theme toggle (remembered per browser) ----
+  const root = document.documentElement;
+  try { const t = localStorage.getItem("triage-theme"); if (t) root.dataset.theme = t; } catch {}
+  $("theme").addEventListener("click", () => {
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("triage-theme", root.dataset.theme); } catch {}
+  });
+
+  // ---- Tooltip ----
+  const tip = $("tooltip");
+  document.addEventListener("mousemove", (e) => {
+    const row = e.target.closest("[data-tip]");
+    if (!row) { tip.style.opacity = 0; return; }
+    tip.innerHTML = row.dataset.tip;
+    const pad = 12, w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = e.clientX + pad, y = e.clientY + pad;
+    if (x + w > innerWidth - 8) x = e.clientX - w - pad;
+    if (y + h > innerHeight - 8) y = e.clientY - h - pad;
+    tip.style.left = `${x}px`; tip.style.top = `${y}px`; tip.style.opacity = 1;
+  });
+
+  // ---- Bar chart ----
+  function renderBars(el, entries, total, unit) {
+    if (!total) { el.innerHTML = `<div class="empty">No data yet</div>`; return; }
+    const max = Math.max(1, ...entries.map(([, v]) => v));
+    el.innerHTML = entries.map(([label, value]) => {
+      const share = value / total;
+      const tipHtml = esc(`<strong>${esc(label)}</strong>${value} ${unit}${value === 1 ? "" : "s"} · ${pct(share)}`);
+      return `<div class="bar-row" data-tip="${tipHtml}">
+        <div class="bar-label" title="${esc(label)}">${esc(label)}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${(value / max) * 100}%"></div></div>
+        <div class="bar-value">${value}<span>${pct(share)}</span></div>
+      </div>`;
+    }).join("");
+  }
+
+  function routeBadge(route) {
+    const escalated = route === "needs_human";
+    return `<span class="badge${escalated ? " escalated" : ""}"><span class="icon" aria-hidden="true"></span>${esc(ROUTE_LABELS[route] || route)}</span>`;
+  }
+  const historyChips = (h) => `<div class="chips">${h.map((s) =>
+    `<span class="chip${/guard|low_confidence|failed|invalid|escalated/.test(s) ? " flag" : ""}">${esc(s)}</span>`).join("")}</div>`;
+
+  // ---- Recent table ----
+  const openRows = new Set();
+  function renderRecent(rows) {
+    const body = $("recent");
+    if (!rows.length) { body.innerHTML = `<tr><td colspan="7" class="empty">No tickets yet. Send one with the form.</td></tr>`; return; }
+    body.innerHTML = rows.map((r, i) => {
+      const key = `${r.ticket_id}|${r.created_at}`;
+      const open = openRows.has(key);
+      const reason = r.escalation_reason ? ` <span class="muted">· ${esc(REASON_LABELS[r.escalation_reason] || r.escalation_reason)}</span>` : "";
+      return `<tr class="main" data-key="${esc(key)}" aria-expanded="${open}">
+          <td class="muted">${fmtTime(r.created_at)}</td>
+          <td class="mono">${esc(r.ticket_id)}</td>
+          <td><div class="subject" title="${esc(r.subject)}">${esc(r.subject)}</div></td>
+          <td>${esc(r.customer_tier)}</td>
+          <td>${routeBadge(r.route)}${reason}</td>
+          <td class="num">${r.confidence.toFixed(2)}</td>
+          <td class="num">${fmtMs(r.duration_ms)}</td>
+        </tr>
+        ${open ? `<tr class="detail"><td colspan="7">${historyChips(r.route_history)}<div class="reply">${esc(r.reply_draft)}</div></td></tr>` : ""}`;
+    }).join("");
+  }
+  $("recent").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr.main");
+    if (!tr) return;
+    const key = tr.dataset.key;
+    openRows.has(key) ? openRows.delete(key) : openRows.add(key);
+    if (lastStats) renderRecent(lastStats.recent);
+  });
+
+  // ---- Polling ----
+  let lastStats = null;
+  async function refresh() {
+    try {
+      const res = await fetch("/api/stats?recent=50", { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status);
+      const s = await res.json();
+      lastStats = s;
+      const auto = s.total - s.escalated;
+      $("k-total").textContent = s.total.toLocaleString();
+      $("k-auto").textContent = s.total ? pct(auto / s.total) : "–";
+      $("k-auto-n").textContent = s.total ? `${auto.toLocaleString()} tickets` : " ";
+      $("k-esc").textContent = s.total ? pct(s.escalation_rate) : "–";
+      $("k-esc-n").textContent = s.total ? `${s.escalated.toLocaleString()} tickets` : " ";
+      $("k-conf").textContent = s.avg_confidence == null ? "–" : s.avg_confidence.toFixed(2);
+      $("k-lat").textContent = fmtMs(s.avg_duration_ms);
+      $("since").textContent = `Live view since ${new Date(s.started_at).toLocaleString()} · counters reset when the service restarts`;
+
+      const order = ["billing", "technical", "account", "needs_human"];
+      renderBars($("c-route"), order.map((k) => [ROUTE_LABELS[k], s.by_route[k] || 0]), s.total, "ticket");
+      renderBars($("c-reason"), Object.entries(s.escalation_reasons).map(([k, v]) => [REASON_LABELS[k] || k, v]), s.escalated, "ticket");
+      renderBars($("c-tier"), Object.entries(s.by_tier), s.total, "ticket");
+      renderRecent(s.recent);
+
+      $("live").classList.remove("stale");
+      $("updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    } catch (err) {
+      $("live").classList.add("stale");
+      $("updated").textContent = "Service unreachable – retrying";
+    }
+  }
+
+  // ---- Test ticket form ----
+  const form = $("form");
+  form.id.value = newId();
+  $("presets").innerHTML = PRESETS.map((p, i) => `<button class="btn" type="button" data-i="${i}">${esc(p.label)}</button>`).join("");
+  $("presets").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-i]");
+    if (!b) return;
+    const p = PRESETS[+b.dataset.i];
+    form.subject.value = p.subject; form.body.value = p.body; form.customer_tier.value = p.tier; form.id.value = newId();
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("submit"), out = $("result");
+    btn.disabled = true; btn.textContent = "Routing…";
+    const payload = Object.fromEntries(new FormData(form));
+    try {
+      const res = await fetch("/tickets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = Array.isArray(data.detail) ? data.detail.map((d) => `${d.loc.at(-1)}: ${d.msg}`).join("; ") : data.detail;
+        out.innerHTML = `<div class="error-text">Request failed (${res.status}): ${esc(msg)}</div>`;
+      } else {
+        out.innerHTML = `<div class="meta">${routeBadge(data.route)}<span class="muted">confidence ${data.confidence.toFixed(2)}</span></div>
+          ${historyChips(data.route_history)}<div class="reply" style="margin-top:10px">${esc(data.reply_draft)}</div>`;
+        form.id.value = newId();
+        refresh();
+      }
+    } catch (err) {
+      out.innerHTML = `<div class="error-text">Could not reach the service.</div>`;
+    } finally {
+      out.classList.add("show");
+      btn.disabled = false; btn.textContent = "Route ticket";
+    }
+  });
+
+  refresh();
+  setInterval(refresh, POLL_MS);
+})();
+</script>
+</body>
+</html>
